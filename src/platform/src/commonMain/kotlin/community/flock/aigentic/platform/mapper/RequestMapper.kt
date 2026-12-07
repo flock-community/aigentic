@@ -35,6 +35,7 @@ import community.flock.aigentic.gateway.wirespec.model.PrimitiveValueIntegerDto
 import community.flock.aigentic.gateway.wirespec.model.PrimitiveValueNumberDto
 import community.flock.aigentic.gateway.wirespec.model.PrimitiveValueStringDto
 import community.flock.aigentic.gateway.wirespec.model.PrimitiveValueTypeDto
+import community.flock.aigentic.gateway.wirespec.model.ResultDto
 import community.flock.aigentic.gateway.wirespec.model.RunDto
 import community.flock.aigentic.gateway.wirespec.model.RunEvaluationDto
 import community.flock.aigentic.gateway.wirespec.model.SenderDto
@@ -303,7 +304,7 @@ private fun MimeType.toDto(): MimeTypeDto =
         MimeType.PDF -> MimeTypeDto.APPLICATION_PDF
     }
 
-private fun <O : Any> Outcome<O>.toDto(outputSerializer: KSerializer<O>) =
+private fun <O : Any> Outcome<O>.toDto(outputSerializer: KSerializer<O>): ResultDto =
     when (this) {
         is Outcome.Fatal -> {
             FatalResultDto(

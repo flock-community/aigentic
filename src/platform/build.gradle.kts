@@ -1,10 +1,14 @@
-import community.flock.wirespec.compiler.core.emit.EmitShared
-import community.flock.wirespec.compiler.core.emit.PackageName
-import community.flock.wirespec.compiler.core.parse.ast.Module
+import community.flock.wirespec.compiler.core.ir.File
+import community.flock.wirespec.compiler.core.ir.IR
+import community.flock.wirespec.compiler.core.ir.Name
+import community.flock.wirespec.compiler.core.ir.RawElement
+import community.flock.wirespec.compiler.core.ir.Struct
+import community.flock.wirespec.compiler.core.ir.Union
+import community.flock.wirespec.compiler.core.ir.extension.IrExtension
+import community.flock.wirespec.compiler.core.parse.ast.AST
 import community.flock.wirespec.compiler.core.parse.ast.Refined
 import community.flock.wirespec.compiler.core.parse.ast.Type
-import community.flock.wirespec.compiler.core.parse.ast.Union
-import community.flock.wirespec.emitters.kotlin.KotlinEmitter
+import community.flock.wirespec.plugin.Language
 import community.flock.wirespec.plugin.gradle.CompileWirespecTask
 
 buildscript {
@@ -29,8 +33,10 @@ val wirespecKotlin = tasks.register<CompileWirespecTask>("wirespec-kotlin") {
     input = layout.projectDirectory.dir("./wirespec")
     output = layout.buildDirectory.dir("generated/wirespec")
     packageName = "community.flock.aigentic.gateway.wirespec"
-    emitterClass = KotlinSerializableEmitter::class.java
+    language = Language.Kotlin
     shared = true
+    sharedPackageName = "community.flock.aigentic.gateway.wirespec"
+    extensionClasses = listOf(KotlinSerializableExtension::class.java)
 }
 
 kotlin {
@@ -102,23 +108,30 @@ tasks.named<Test>("jvmTest") {
     }
 }
 
-class KotlinSerializableEmitter(packageName: PackageName, emitShared: EmitShared) : KotlinEmitter(packageName, emitShared) {
+// Makes the generated models serializable, and writes a "type" field for a union, such as
+// {"type": "PrimitiveValueStringDto", "value": "a"}, so the platform knows which of its types it got.
+// Wirespec's own KotlinxSerialization extension stopped writing the "type" field in 0.24.0.
+class KotlinSerializableExtension : IrExtension {
 
-    override fun emit(type: Type, module: Module): String = """
-    |@kotlinx.serialization.Serializable
-    |@kotlinx.serialization.SerialName("${type.identifier.value}")
-    |${super.emit(type, module)}
-    """.trimMargin()
+    override fun extend(ir: IR, ast: AST): IR {
+        val definitions = ast.modules.toList().flatMap { it.statements }
+        val serialNames = definitions
+            .filter { it is Type || it is Refined }
+            .associate { Name.of(it.identifier.value).pascalCase() to it.identifier.value }
+        return ir.map { element -> if (element is File) element.annotate(serialNames) else element }
+    }
 
-    override fun emit(refined: Refined): String = """
-    |@kotlinx.serialization.Serializable
-    |@kotlinx.serialization.SerialName("${refined.identifier.value}")
-    |${super.emit(refined)}
-    """.trimMargin()
-
-    override fun emit(union: Union): String = """
-    |@kotlinx.serialization.Serializable
-    |${super.emit(union)}
-    """.trimMargin()
-
+    private fun File.annotate(serialNames: Map<String, String>): File = copy(
+        elements = elements.flatMap { element ->
+            when {
+                element is Struct && element.name.pascalCase() in serialNames -> listOf(
+                    RawElement("@kotlinx.serialization.Serializable"),
+                    RawElement("@kotlinx.serialization.SerialName(\"${serialNames.getValue(element.name.pascalCase())}\")"),
+                    element,
+                )
+                element is Union -> listOf(RawElement("@kotlinx.serialization.Serializable"), element)
+                else -> listOf(element)
+            }
+        },
+    )
 }

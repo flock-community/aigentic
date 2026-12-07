@@ -27,7 +27,7 @@ class AigenticPlatformClientTest :
                 Gateway.Response201(body = RunCreatedDto("")),
                 RunSentResult.Error("Gateway accepted the run but returned no run id"),
             ),
-            TestCase(Gateway.Response401(body = Unit), RunSentResult.Unauthorized),
+            TestCase(Gateway.Response401, RunSentResult.Unauthorized),
             TestCase(
                 Gateway.Response400(body = GatewayClientErrorDto("invalid request")),
                 RunSentResult.Error("invalid request"),
