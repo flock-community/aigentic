@@ -108,9 +108,9 @@ tasks.named<Test>("jvmTest") {
     }
 }
 
-// Unlike the KotlinxSerialization extension of Wirespec, which writes a union member without saying which one it is,
-// this keeps the polymorphic serialization of a sealed interface: a union member is written with a "type" field
-// holding its serial name, the format the aigentic platform expects.
+// Makes the generated models serializable, and writes a "type" field for a union, such as
+// {"type": "PrimitiveValueStringDto", "value": "a"}, so the platform knows which of its types it got.
+// Wirespec's own KotlinxSerialization extension stopped writing that field in 0.24.0.
 class KotlinSerializableExtension : IrExtension {
 
     override fun extend(ir: IR, ast: AST): IR {
