@@ -31,6 +31,21 @@ val wirespecKotlin = tasks.register<CompileWirespecTask>("wirespec-kotlin") {
     packageName = "community.flock.aigentic.gateway.wirespec"
     emitterClass = KotlinSerializableEmitter::class.java
     shared = true
+    // The shared Wirespec runtime is emitted as community.flock.wirespec.kotlin.Wirespec. Published under that name
+    // it clashes with the runtime of an application on another Wirespec version, so it moves into our own package.
+    doLast {
+        val root = output.get().asFile
+        val shared = root.resolve("community/flock/wirespec/kotlin/Wirespec.kt")
+        if (shared.exists()) {
+            shared.copyTo(root.resolve("community/flock/aigentic/gateway/wirespec/Wirespec.kt"), overwrite = true)
+            root.resolve("community/flock/wirespec").deleteRecursively()
+        }
+        root.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+            val source = file.readText()
+            val relocated = source.replace("community.flock.wirespec.kotlin", "community.flock.aigentic.gateway.wirespec")
+            if (relocated != source) file.writeText(relocated)
+        }
+    }
 }
 
 kotlin {

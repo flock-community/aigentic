@@ -11,6 +11,7 @@ import community.flock.aigentic.core.platform.EvaluationSubmitResult
 import community.flock.aigentic.core.platform.PlatformApiUrl
 import community.flock.aigentic.core.platform.PlatformClient
 import community.flock.aigentic.core.platform.RunSentResult
+import community.flock.aigentic.gateway.wirespec.Wirespec
 import community.flock.aigentic.gateway.wirespec.endpoint.AddRunAnnotations
 import community.flock.aigentic.gateway.wirespec.endpoint.Gateway
 import community.flock.aigentic.gateway.wirespec.endpoint.GetRuns
@@ -18,7 +19,6 @@ import community.flock.aigentic.gateway.wirespec.model.RunCreatedDto
 import community.flock.aigentic.gateway.wirespec.model.RunEvaluationDto
 import community.flock.aigentic.platform.mapper.toDto
 import community.flock.aigentic.platform.mapper.toRun
-import community.flock.wirespec.kotlin.Wirespec
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
