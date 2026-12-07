@@ -1,10 +1,14 @@
-import community.flock.wirespec.compiler.core.emit.EmitShared
-import community.flock.wirespec.compiler.core.emit.PackageName
-import community.flock.wirespec.compiler.core.parse.ast.Module
+import community.flock.wirespec.compiler.core.ir.File
+import community.flock.wirespec.compiler.core.ir.IR
+import community.flock.wirespec.compiler.core.ir.Name
+import community.flock.wirespec.compiler.core.ir.RawElement
+import community.flock.wirespec.compiler.core.ir.Struct
+import community.flock.wirespec.compiler.core.ir.Union
+import community.flock.wirespec.compiler.core.ir.extension.IrExtension
+import community.flock.wirespec.compiler.core.parse.ast.AST
 import community.flock.wirespec.compiler.core.parse.ast.Refined
 import community.flock.wirespec.compiler.core.parse.ast.Type
-import community.flock.wirespec.compiler.core.parse.ast.Union
-import community.flock.wirespec.emitters.kotlin.KotlinEmitter
+import community.flock.wirespec.plugin.Language
 import community.flock.wirespec.plugin.gradle.CompileWirespecTask
 
 buildscript {
@@ -29,23 +33,10 @@ val wirespecKotlin = tasks.register<CompileWirespecTask>("wirespec-kotlin") {
     input = layout.projectDirectory.dir("./wirespec")
     output = layout.buildDirectory.dir("generated/wirespec")
     packageName = "community.flock.aigentic.gateway.wirespec"
-    emitterClass = KotlinSerializableEmitter::class.java
+    language = Language.Kotlin
     shared = true
-    // The shared Wirespec runtime is emitted as community.flock.wirespec.kotlin.Wirespec. Published under that name
-    // it clashes with the runtime of an application on another Wirespec version, so it moves into our own package.
-    doLast {
-        val root = output.get().asFile
-        val shared = root.resolve("community/flock/wirespec/kotlin/Wirespec.kt")
-        if (shared.exists()) {
-            shared.copyTo(root.resolve("community/flock/aigentic/gateway/wirespec/Wirespec.kt"), overwrite = true)
-            root.resolve("community/flock/wirespec").deleteRecursively()
-        }
-        root.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
-            val source = file.readText()
-            val relocated = source.replace("community.flock.wirespec.kotlin", "community.flock.aigentic.gateway.wirespec")
-            if (relocated != source) file.writeText(relocated)
-        }
-    }
+    sharedPackageName = "community.flock.aigentic.gateway.wirespec"
+    extensionClasses = listOf(KotlinSerializable::class.java)
 }
 
 kotlin {
@@ -117,23 +108,30 @@ tasks.named<Test>("jvmTest") {
     }
 }
 
-class KotlinSerializableEmitter(packageName: PackageName, emitShared: EmitShared) : KotlinEmitter(packageName, emitShared) {
+// Unlike the KotlinxSerialization extension of Wirespec, which writes a union member without saying which one it is,
+// this keeps the polymorphic serialization of a sealed interface: a union member is written with a "type" field
+// holding its serial name, the format the aigentic platform expects.
+class KotlinSerializable : IrExtension {
 
-    override fun emit(type: Type, module: Module): String = """
-    |@kotlinx.serialization.Serializable
-    |@kotlinx.serialization.SerialName("${type.identifier.value}")
-    |${super.emit(type, module)}
-    """.trimMargin()
+    override fun extend(ir: IR, ast: AST): IR {
+        val definitions = ast.modules.toList().flatMap { it.statements }
+        val serialNames = definitions
+            .filter { it is Type || it is Refined }
+            .associate { Name.of(it.identifier.value).pascalCase() to it.identifier.value }
+        return ir.map { element -> if (element is File) element.annotate(serialNames) else element }
+    }
 
-    override fun emit(refined: Refined): String = """
-    |@kotlinx.serialization.Serializable
-    |@kotlinx.serialization.SerialName("${refined.identifier.value}")
-    |${super.emit(refined)}
-    """.trimMargin()
-
-    override fun emit(union: Union): String = """
-    |@kotlinx.serialization.Serializable
-    |${super.emit(union)}
-    """.trimMargin()
-
+    private fun File.annotate(serialNames: Map<String, String>): File = copy(
+        elements = elements.flatMap { element ->
+            when {
+                element is Struct && element.name.pascalCase() in serialNames -> listOf(
+                    RawElement("@kotlinx.serialization.Serializable"),
+                    RawElement("@kotlinx.serialization.SerialName(\"${serialNames.getValue(element.name.pascalCase())}\")"),
+                    element,
+                )
+                element is Union -> listOf(RawElement("@kotlinx.serialization.Serializable"), element)
+                else -> listOf(element)
+            }
+        },
+    )
 }

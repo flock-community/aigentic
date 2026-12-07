@@ -211,7 +211,7 @@ class AigenticPlatformEndpoints(
         }
 
     override suspend fun gateway(request: Gateway.Request): Gateway.Response<*> {
-        val edge = Gateway.Handler.client(serialization)
+        val edge = Gateway.api.client(serialization)
         val rawRequest = edge.to(request)
         val rawResponse = executeRequest(rawRequest)
         // Backward compatibility: older gateways answer 201 with an empty body (the previous `201 -> Unit`).
@@ -223,14 +223,14 @@ class AigenticPlatformEndpoints(
     }
 
     override suspend fun getRuns(request: GetRuns.Request): GetRuns.Response<*> {
-        val edge = GetRuns.Handler.client(serialization)
+        val edge = GetRuns.api.client(serialization)
         val rawRequest = edge.to(request)
         val rawResponse = executeRequest(rawRequest)
         return edge.from(rawResponse)
     }
 
     override suspend fun addRunAnnotations(request: AddRunAnnotations.Request): AddRunAnnotations.Response<*> {
-        val edge = AddRunAnnotations.Handler.client(serialization)
+        val edge = AddRunAnnotations.api.client(serialization)
         val rawRequest = edge.to(request)
         val rawResponse = executeRequest(rawRequest)
         return edge.from(rawResponse)
