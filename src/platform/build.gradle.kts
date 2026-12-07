@@ -36,7 +36,7 @@ val wirespecKotlin = tasks.register<CompileWirespecTask>("wirespec-kotlin") {
     language = Language.Kotlin
     shared = true
     sharedPackageName = "community.flock.aigentic.gateway.wirespec"
-    extensionClasses = listOf(KotlinSerializable::class.java)
+    extensionClasses = listOf(KotlinSerializableExtension::class.java)
 }
 
 kotlin {
@@ -111,7 +111,7 @@ tasks.named<Test>("jvmTest") {
 // Unlike the KotlinxSerialization extension of Wirespec, which writes a union member without saying which one it is,
 // this keeps the polymorphic serialization of a sealed interface: a union member is written with a "type" field
 // holding its serial name, the format the aigentic platform expects.
-class KotlinSerializable : IrExtension {
+class KotlinSerializableExtension : IrExtension {
 
     override fun extend(ir: IR, ast: AST): IR {
         val definitions = ast.modules.toList().flatMap { it.statements }
