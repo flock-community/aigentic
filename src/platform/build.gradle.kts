@@ -110,7 +110,7 @@ tasks.named<Test>("jvmTest") {
 
 // Makes the generated models serializable, and writes a "type" field for a union, such as
 // {"type": "PrimitiveValueStringDto", "value": "a"}, so the platform knows which of its types it got.
-// Wirespec's own KotlinxSerialization extension stopped writing that field in 0.24.0.
+// Wirespec's own KotlinxSerialization extension stopped writing the "type" field in 0.24.0.
 class KotlinSerializableExtension : IrExtension {
 
     override fun extend(ir: IR, ast: AST): IR {
