@@ -1,0 +1,164 @@
+---
+id: decisions
+title: Decisions
+sidebar_position: 1.5
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+import CodeBlock from '@theme/CodeBlock';
+
+# Decisions
+
+Sometimes you don't need an agent. You only want a few quick answers about a piece of text or a document: is this ticket urgent, which team should pick it up, how severe is it? A decider sends your questions to a decision model and gives back the answers with their probabilities in one call. There's no task, no tools and no back-and-forth.
+
+## Creating a decider
+
+You build a decider with `decider<I, O>`, in the same way you build an [agent](/docs/dsl/agent):
+
+- `I` is the input you pass to `decide`
+- `O` is the result you build from the answers
+
+```kotlin
+import community.flock.aigentic.core.decision.Answer
+import community.flock.aigentic.core.decision.DecisionOutcome
+import community.flock.aigentic.core.decision.decide
+import community.flock.aigentic.core.dsl.decider
+import community.flock.aigentic.gemini.dsl.geminiDecisionModel
+
+data class Triage(
+    val urgent: Boolean,
+    val team: String,
+    val severity: Answer.Score,
+)
+
+val triage =
+    decider<String, Triage> {
+        geminiDecisionModel {
+            apiKey("<your-api-key>")
+        }
+
+        val urgent by noul("Is this ticket urgent?", trueDescription = "Customers are blocked")
+        val team by choice("Which team should handle this ticket?") {
+            option("billing", "Payments, invoices and refunds")
+            option("technical")
+        }
+        val severity by score("How severe is the problem?") {
+            level("None")
+            level("Minor")
+            level("Major")
+        }
+
+        answers { Triage(urgent().probability > 0.8, team().choice, severity()) }
+    }
+
+val run = triage.decide("Checkout has been down for an hour")
+
+when (val outcome = run.outcome) {
+    is DecisionOutcome.Finished -> println(outcome.response)
+    is DecisionOutcome.Fatal -> println("Decision failed: ${outcome.message}")
+}
+
+println("Token usage: ${run.tokenUsage()}")
+```
+
+Each question gets the name of its variable, so the example above asks `urgent`, `team` and `severity`. Inside `answers { }` you call a question to get its answer, for example `urgent()`. The answer always has the right type, so there's no casting or looking things up by name.
+
+A decider needs a model, at least one question and an `answers` block. Question names must be unique. If any of these is wrong, `decider` throws when you build it, not when you call it.
+
+## Question types
+
+There are three kinds of questions:
+
+| Question | Use it for | Answer |
+|----------|------------|--------|
+| `noul(instructions)` | Yes or no questions | `Answer.Noul` with the `probability` that the answer is yes, between 0 and 1 |
+| `choice(instructions) { option(...) }` | Picking one option from a list | `Answer.Choice` with the chosen option and the `probabilities` for each option |
+| `score(instructions) { level(...) }` | Rating on a scale | `Answer.Score` with a `score` and the `probabilities` for each level |
+
+Some tips for writing good questions:
+
+- **Noul**: `trueDescription` and `falseDescription` tell the model what yes and no mean for your case. Both are optional.
+- **Choice**: an option description helps when the option name alone is unclear, like `billing` above.
+- **Score**: put the levels in order, from lowest to highest. The `score` runs from 0 for the first level to the number of levels minus 1. It's a weighted average, so a score of 1.9 means "almost Major". `probabilities` has one value for each level, in the same order as the levels.
+
+## Input and attachments
+
+A `String` input goes to the model as plain text. Any other input is sent as JSON, so mark its class with `@Serializable`:
+
+```kotlin
+@Serializable
+data class Ticket(val subject: String, val body: String)
+
+val triage = decider<Ticket, Triage> { /* model, questions and answers */ }
+
+triage.decide(Ticket("Checkout is down", "Nobody can pay since 10:00"))
+```
+
+You can also pass attachments, such as a screenshot or an invoice:
+
+```kotlin
+triage.decide("See the screenshot", Attachment.Base64.png("<base64-encoded-image>"))
+```
+
+Which attachments you can send depends on the provider, see [Providers](#providers).
+
+## Outcomes
+
+`decide` doesn't throw. Every problem comes back as `DecisionOutcome.Fatal` with a message:
+
+- The model refused to answer one or more questions
+- The model didn't answer a question, or answered it with the wrong type
+- The provider returned an error or a response that Aigentic can't read
+- The input couldn't be turned into JSON, for example because the class isn't `@Serializable`
+- The attachment type isn't supported by the provider
+
+If one question fails, the whole outcome is `Fatal`, and the message tells you which questions failed. This way, your `answers` block only runs when every answer is there.
+
+Each provider has a limit on how many questions fit in one request. When you ask more than that, the decider splits the questions over several requests for you. `run.tokenUsage()` adds up the tokens of all requests.
+
+## Providers
+
+<Tabs>
+  <TabItem value="gemini" label="Gemini">
+    Add `implementation("community.flock.aigentic:gemini:{{AIGENTIC_VERSION}}")` to your dependencies.
+    <CodeBlock language="kotlin">
+      {`import community.flock.aigentic.gemini.dsl.geminiDecisionModel
+import community.flock.aigentic.gemini.model.GeminiDecisionModelIdentifier
+
+decider<String, Triage> {
+    geminiDecisionModel {
+        apiKey("<your-api-key>")
+        modelIdentifier(GeminiDecisionModelIdentifier.GeminiDecision1)
+    }
+    // questions and answers
+}`}
+    </CodeBlock>
+    `GeminiDecision1` is the default, so `modelIdentifier` is optional. Gemini reads images (JPEG, PNG, WebP, HEIC and HEIF) and PDFs, either as base64 or as a URL. It shares the retries and rate limit of the [Gemini agent model](/docs/dsl/providers#timeouts).
+  </TabItem>
+  <TabItem value="systemone" label="System One">
+    Several providers use the same System One decision format: Liquid AI, Perplexity, OpenRouter and Cloudflare. Add `implementation("community.flock.aigentic:systemone:{{AIGENTIC_VERSION}}")` to your dependencies and pick your provider.
+    <CodeBlock language="kotlin">
+      {`import community.flock.aigentic.systemone.dsl.systemOneDecisionModel
+import community.flock.aigentic.systemone.model.SystemOneProvider
+
+decider<String, Triage> {
+    systemOneDecisionModel {
+        apiKey("<your-api-key>")
+        provider(SystemOneProvider.LiquidAI)
+        modelIdentifier("d1.2")
+    }
+    // questions and answers
+}`}
+    </CodeBlock>
+    The providers you can choose:
+
+    - `SystemOneProvider.LiquidAI`
+    - `SystemOneProvider.Perplexity`
+    - `SystemOneProvider.OpenRouter`
+    - `SystemOneProvider.Cloudflare(accountId)`
+    - `SystemOneProvider.Custom(url, encoding)` for any other endpoint that uses the System One format
+
+    System One models read base64 JPEG, PNG and WebP images only. A PDF or an image URL gives a `Fatal` outcome. Requests time out after 1 minute. Use `requestTimeout(ms)` to change that.
+  </TabItem>
+</Tabs>

@@ -4,6 +4,8 @@ import community.flock.aigentic.core.exception.aigenticException
 import community.flock.aigentic.core.model.LogLevel
 import community.flock.aigentic.core.model.LogLevel.NONE
 import community.flock.aigentic.gemini.client.config.GeminiApiConfig
+import community.flock.aigentic.gemini.client.model.DecisionRequest
+import community.flock.aigentic.gemini.client.model.DecisionResponse
 import community.flock.aigentic.gemini.client.model.ErrorResponse
 import community.flock.aigentic.gemini.client.model.GenerateContentRequest
 import community.flock.aigentic.gemini.client.model.GenerateContentResponse
@@ -11,6 +13,7 @@ import community.flock.aigentic.gemini.client.ratelimit.RateLimiter
 import community.flock.aigentic.gemini.model.GeminiModelIdentifier
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
+import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeout
@@ -19,6 +22,7 @@ import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.logging.SIMPLE
 import io.ktor.client.request.header
+import io.ktor.client.request.post
 import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
 import io.ktor.client.request.url
@@ -92,6 +96,24 @@ class GeminiClient(
             aigenticException("Gemini request failed: ${e.message ?: e::class.simpleName}", e)
         } catch (e: SerializationException) {
             aigenticException("Could not parse the Gemini response: ${e.message}", e)
+        }
+    }
+
+    suspend fun decide(request: DecisionRequest): DecisionResponse {
+        rateLimiter.consume()
+
+        return try {
+            val response =
+                ktor.post(config.decisionsUrl) {
+                    header(API_KEY_HEADER, config.apiKey.key)
+                    setBody(request)
+                    contentType(ContentType.Application.Json)
+                }
+            if (response.status.isSuccess()) response.body() else aigenticException(response.errorMessage())
+        } catch (e: IOException) {
+            aigenticException("Gemini decision request failed: ${e.message ?: e::class.simpleName}", e)
+        } catch (e: SerializationException) {
+            aigenticException("Could not parse the Gemini decision response: ${e.message}", e)
         }
     }
 

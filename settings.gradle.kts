@@ -22,6 +22,7 @@ include(
     "src:platform",
     "src:providers:openai",
     "src:providers:gemini",
+    "src:providers:systemone",
     "src:providers:vertexai",
     "src:providers:ollama",
     "src:providers:jsonschema",
